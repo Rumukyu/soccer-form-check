@@ -1,0 +1,18 @@
+# API Keys / Secrets
+Soccer Form Check/Secrets.plist
+*.xcconfig
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+
+# macOS
+.DS_Store
+
+# Exclude embedded repo
+everything-claude-code/
+
+# CocoaPods
+Pods/

@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:ai.google.dev)",
+      "WebFetch(domain:developers.googleblog.com)",
+      "WebFetch(domain:developers.google.com)",
+      "Bash(pod --version)",
+      "Bash(xcodebuild build:*)",
+      "Bash(export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PATH=\"/opt/homebrew/lib/ruby/gems/4.0.0/bin:/opt/homebrew/opt/ruby/bin:$PATH\")",
+      "Bash(pod install:*)",
+      "WebFetch(domain:note.com)",
+      "WebSearch"
+    ]
+  }
+}
