@@ -1,8 +1,5 @@
 import AVFoundation
 import UIKit
-#if !targetEnvironment(simulator)
-import MediaPipeTasksVision
-#endif
 
 // MARK: - MediaPipe ランドマーク番号
 enum PoseLandmark: Int {
@@ -39,9 +36,7 @@ struct BodyAngle {
 
 actor PoseAnalyzer {
 
-#if !targetEnvironment(simulator)
-    private var poseLandmarker: PoseLandmarker?
-#endif
+
     private var previousFrame: PoseFrame?
     private let smoothingFactor: Float = 0.7  // 0.0～1.0: 値が大きいほど過去フレームを重視
 
@@ -55,25 +50,7 @@ actor PoseAnalyzer {
         }
 
         private func loadModelIfNeeded() {
-#if targetEnvironment(simulator)
-            // Simulator / Xcode Previews では MediaPipe を初期化しない
-            return
-#else
-            guard poseLandmarker == nil else { return }
-            if isRunningInPreviews {
-                print("⏭️ Skipping PoseLandmarker load in Xcode Previews")
-                return
-            }
-            guard let modelPath = Bundle.main.path(forResource: "pose_landmarker_full", ofType: "task") else {
-                print("🔴 pose_landmarker_full.task が見つかりません")
-                return
-            }
-            let options = PoseLandmarkerOptions()
-            var baseOptions = BaseOptions()
-            baseOptions.modelAssetPath = modelPath
-            options.baseOptions = baseOptions
-            poseLandmarker = try? PoseLandmarker(options: options)
-#endif
+            // MediaPipe is removed. Left empty for future YOLO integration.
         }
 
     // MARK: - フレーム抽出
@@ -99,32 +76,9 @@ actor PoseAnalyzer {
     // MARK: - 骨格検出
 
     func detectPose(in image: CGImage) async throws -> PoseFrame? {
-#if targetEnvironment(simulator)
+        // MediaPipe integration has been removed in favor of YOLO.
+        // Returns nil temporarily until YOLO integration is fully piped into this logic.
         return nil
-#else
-        loadModelIfNeeded()
-        guard let landmarker = poseLandmarker else { return nil }
-        let uiImage = UIImage(cgImage: image)
-        let mpImage = try MPImage(uiImage: uiImage)
-        let result = try landmarker.detect(image: mpImage)
-
-        guard let landmarks = result.landmarks.first else { return nil }
-
-        var joints: [Int: CGPoint] = [:]
-        var confidence: [Int: Float] = [:]
-
-        for (index, landmark) in landmarks.enumerated() {
-            let visibility = landmark.visibility?.floatValue ?? 0
-            if visibility > 0.3 {
-                joints[index] = CGPoint(x: CGFloat(landmark.x), y: CGFloat(landmark.y))
-                confidence[index] = visibility
-            }
-        }
-
-        let frame = PoseFrame(time: .zero, joints: joints, confidence: confidence)
-        previousFrame = frame
-        return frame
-#endif
     }
 
     // MARK: - 時間的平滑化

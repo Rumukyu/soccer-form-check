@@ -12,10 +12,8 @@ struct StartAnalysisView: View {
     @State private var isLoading = false
     @State private var loadingMessage = ""
     @State private var errorMessage: String? = nil
-    @State private var extractedFrames: [CGImage] = []
-    @State private var detectedPoses: [PoseFrame] = []
-    @State private var service: GeminiAnalysisService?
-    @State private var analyzer: PoseAnalyzer?
+    @State private var yoloService: YOLOAnalysisService?
+    @State private var geminiService: GeminiAnalysisService?
 
     var body: some View {
             VStack{
@@ -31,27 +29,6 @@ struct StartAnalysisView: View {
                         .shadow(radius: 6)
                 }
 
-                // TODO: 確認後に削除 — フレーム抽出・骨格デバッグ用
-                if !extractedFrames.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(extractedFrames.indices, id: \.self) { i in
-                                ZStack {
-                                    Image(uiImage: UIImage(cgImage: extractedFrames[i]))
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(height: 120)
-                                    if i < detectedPoses.count {
-                                        SkeletonOverlayView(pose: detectedPoses[i])
-                                            .frame(height: 120)
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-                }
                 Text("分析する種目を選択")
                     .font(.title2)
                     .fontWeight(.bold)
@@ -78,22 +55,48 @@ struct StartAnalysisView: View {
                 if isLoading {
                     VStack(spacing: 12) {
                         ProgressView()
+                            .scaleEffect(1.2)
                         Text(loadingMessage)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
                     .padding(.vertical, 20)
                 } else {
                     Button {
                         guard let skill = selectedSkill,
                               let skillType = SkillType(rawValue: skill),
-                              let service = service else { return }
+                              let yoloService = yoloService,
+                              let geminiService = geminiService else { return }
                         Task {
                             isLoading = true
-                            loadingMessage = "動画をアップロード中..."
                             do {
-                                let result = try await service.analyze(videoURL: videoURL, skillType: skillType)
-                                loadingMessage = "AI が分析中..."
+                                // === Step 1: YOLO サーバーで骨格座標を取得 ===
+                                loadingMessage = "🖥️ M4 Macで解析中...\n動画をYOLOサーバーに送信しています"
+                                let yoloResponse = try await yoloService.analyze(videoURL: videoURL)
+
+                                // 解析済み動画の URL を構築
+                                let analyzedVideoURLString: String
+                                if let fullURL = await yoloService.fullVideoURL(for: yoloResponse.downloadUrl) {
+                                    analyzedVideoURLString = fullURL.absoluteString
+                                } else {
+                                    analyzedVideoURLString = ""
+                                }
+
+                                // フレームデータを JSON 文字列にエンコード
+                                let encoder = JSONEncoder()
+                                encoder.keyEncodingStrategy = .convertToSnakeCase
+                                let framesData = try encoder.encode(yoloResponse.frames)
+                                let framesJSON = String(data: framesData, encoding: .utf8) ?? "[]"
+
+                                // === Step 2: Gemini に座標データを送ってフィードバック取得 ===
+                                loadingMessage = "🤖 AIがフィードバック作成中...\n座標データを分析しています"
+                                let result = try await geminiService.analyzeWithCoordinates(
+                                    frames: yoloResponse.frames,
+                                    skillType: skillType
+                                )
+
+                                // === SoccerData を作成 ===
                                 analysisData = SoccerData(
                                     title: skill,
                                     date: Date(),
@@ -103,7 +106,9 @@ struct StartAnalysisView: View {
                                     timingScore: result.timingScore,
                                     bodyScore: result.bodyScore,
                                     feedback: result.feedback,
-                                    videoPath: videoURL.path
+                                    videoPath: videoURL.path,
+                                    analysisFramesJSON: framesJSON,
+                                    analyzedVideoURL: analyzedVideoURLString
                                 )
                                 isAnalysisStarted = true
                             } catch {
@@ -128,26 +133,19 @@ struct StartAnalysisView: View {
 
                 // Preview（Canvas）の場合はネイティブ/重い初期化を避ける
                 if isPreview {
-                    // 最低限の表示準備のみ行う
                     player = AVPlayer(url: videoURL)
                     return
                 }
 
-                // 遅延初期化（実機/シミュレータ時のみ）
-                if analyzer == nil {
-                    analyzer = PoseAnalyzer()
+                // サービスの遅延初期化（実機/シミュレータ時のみ）
+                if yoloService == nil {
+                    yoloService = YOLOAnalysisService()
                 }
-                if service == nil {
-                    service = GeminiAnalysisService()
+                if geminiService == nil {
+                    geminiService = GeminiAnalysisService()
                 }
 
                 player = AVPlayer(url: videoURL)
-
-                Task {
-                    guard let analyzer = analyzer else { return }
-                    extractedFrames = (try? await analyzer.extractFrames(from: videoURL)) ?? []
-                    detectedPoses = (try? await analyzer.detectPoses(in: extractedFrames)) ?? []
-                }
             }
             .alert("エラー", isPresented: Binding(
                 get: { errorMessage != nil },

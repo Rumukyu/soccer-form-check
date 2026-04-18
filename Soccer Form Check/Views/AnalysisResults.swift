@@ -75,6 +75,16 @@ struct ResultContentView: View {
             Spacer()
         }
         .onAppear {
+            // 優先: YOLO 解析済み動画（骨格描画付き）を再生
+            if !soccerData.analyzedVideoURL.isEmpty,
+               let url = URL(string: soccerData.analyzedVideoURL) {
+                print("🎬 解析済み動画を再生: \(url)")
+                player = AVPlayer(url: url)
+                player?.play()
+                return
+            }
+
+            // フォールバック: 元の動画を再生
             let path = soccerData.videoPath
             guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else { return }
             player = AVPlayer(url: URL(fileURLWithPath: path))

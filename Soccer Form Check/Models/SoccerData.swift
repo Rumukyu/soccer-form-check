@@ -18,8 +18,22 @@ class SoccerData {
     var bodyScore: Int
     var feedback: String
     var videoPath: String
+    var analysisFramesJSON: String   // [YOLOFrame] を JSON 文字列で保存
+    var analyzedVideoURL: String     // 解析済み動画（骨格描画付き）のURL
 
-    init(title: String, date: Date, skillType: SkillType, totalScore: Int, footScore: Int, timingScore: Int, bodyScore: Int, feedback: String, videoPath: String) {
+    init(
+        title: String,
+        date: Date,
+        skillType: SkillType,
+        totalScore: Int,
+        footScore: Int,
+        timingScore: Int,
+        bodyScore: Int,
+        feedback: String,
+        videoPath: String,
+        analysisFramesJSON: String = "[]",
+        analyzedVideoURL: String = ""
+    ) {
         self.title = title
         self.date = date
         self.skillType = skillType
@@ -29,5 +43,7 @@ class SoccerData {
         self.bodyScore = bodyScore
         self.feedback = feedback
         self.videoPath = videoPath
+        self.analysisFramesJSON = analysisFramesJSON
+        self.analyzedVideoURL = analyzedVideoURL
     }
 }
