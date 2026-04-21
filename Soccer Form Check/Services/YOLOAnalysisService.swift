@@ -30,7 +30,7 @@ struct YOLOKeypoint: Codable {
 /// ローカルの Python YOLO サーバー (localhost:8000) に動画を送信して
 /// 骨格座標データと解析済み動画 URL を取得するサービス
 actor YOLOAnalysisService {
-    private let serverBaseURL = "http://127.0.0.1:8000"
+    private let serverBaseURL = AppConfig.yoloServerURL
 
     // MARK: - Public API
 

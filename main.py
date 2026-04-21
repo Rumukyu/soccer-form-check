@@ -2,6 +2,8 @@ from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse, FileResponse
 import shutil
 import os
+import uuid
+from pathlib import Path
 
 # さっき作ったyolo_tracker.pyから関数を読み込む
 from yolo_tracker import analyze_video
@@ -9,26 +11,33 @@ from yolo_tracker import analyze_video
 app = FastAPI()
 
 # フォルダの準備（自動作成）
-UPLOAD_DIR = "uploads"
-OUTPUT_DIR = "outputs"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+UPLOAD_DIR = Path("uploads")
+OUTPUT_DIR = Path("outputs")
+UPLOAD_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
 # アプリから動画を受け取って解析するエンドポイント
 @app.post("/analyze")
 async def analyze_endpoint(file: UploadFile = File(...)):
     try:
-        # 1. 届いた動画を uploads/ フォルダに一時保存
-        video_path = os.path.join(UPLOAD_DIR, file.filename)
-        with open(video_path, "wb") as buffer:
+        # 1. セキュリティ対策: オリジナルのファイル名は使わず UUID で安全な名前を生成
+        file_extension = Path(file.filename).suffix
+        if not file_extension:
+            file_extension = ".mp4" # デフォルト
+        
+        safe_filename = f"{uuid.uuid4()}{file_extension}"
+        video_path = UPLOAD_DIR / safe_filename
+        
+        # ファイルを保存
+        with video_path.open("wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         
         print(f"\n📲 ----------------------------------------")
-        print(f"動画を受信しました: {file.filename}")
-        print(f"解析を開始します... (M4 GPUフル回転)")
+        print(f"動画を受信・安全に保存しました: {safe_filename} (元: {file.filename})")
+        print(f"解析を開始します...")
         
-        # 2. YOLOで解析実行！
-        result_data = analyze_video(video_path, OUTPUT_DIR)
+        # 2. YOLOで解析実行 (Pathオブジェクトを文字列に変換して渡す)
+        result_data = analyze_video(str(video_path), str(OUTPUT_DIR))
         
         print(f"✅ 解析が完了しました！")
         print(f"----------------------------------------\n")
@@ -36,9 +45,9 @@ async def analyze_endpoint(file: UploadFile = File(...)):
         # 3. SwiftがデコードしやすいJSON形式でレスポンスを返す
         return JSONResponse(content={
             "status": "success",
-            "video_id": file.filename,
-            "download_url": f"/video/{file.filename}", # 解析済み動画のURL
-            "frames": result_data["frames"] # SwiftDataに格納する座標の塊
+            "video_id": safe_filename,
+            "download_url": f"/video/{safe_filename}", 
+            "frames": result_data["frames"]
         })
 
     except Exception as e:
@@ -48,11 +57,13 @@ async def analyze_endpoint(file: UploadFile = File(...)):
 # アプリから「解析済みの動画」を再生・ダウンロードするための窓口
 @app.get("/video/{filename}")
 async def get_video(filename: str):
-    name, ext = os.path.splitext(filename)
-    analyzed_path = os.path.join(OUTPUT_DIR, f"{name}_analyzed{ext}")
+    # セキュリティ対策: パス・トラバーサルを防ぐためファイル名のみを取り出す
+    safe_name = Path(filename).name
+    name, ext = os.path.splitext(safe_name)
+    analyzed_path = OUTPUT_DIR / f"{name}_analyzed{ext}"
     
-    if os.path.exists(analyzed_path):
-        return FileResponse(analyzed_path, media_type="video/mp4")
+    if analyzed_path.exists():
+        return FileResponse(str(analyzed_path), media_type="video/mp4")
     return JSONResponse(status_code=404, content={"message": "動画が見つかりません"})
 
 if __name__ == "__main__":

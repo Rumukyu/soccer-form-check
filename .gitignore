@@ -16,3 +16,7 @@ everything-claude-code/
 
 # CocoaPods
 Pods/
+
+#media data
+uploads/
+outputs/

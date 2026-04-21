@@ -11,8 +11,8 @@ struct AnalysisResult {
 
 actor GeminiAnalysisService {
     private let apiKey: String
-    private let model = "gemma-4-31b-it"
-    private let baseURL = "https://generativelanguage.googleapis.com/v1beta"
+    private let model = AppConfig.geminiModel
+    private let baseURL = AppConfig.geminiBaseURL
 
     init() {
         // Preview（Canvas）では Secrets を読み込まず初期化失敗で落とさない
