@@ -4,91 +4,107 @@ import SwiftData
 
 struct StartAnalysisView: View {
     @State private var viewModel: StartAnalysisViewModel
-
+    
     init(videoURL: URL, onSave: @escaping () -> Void = {}) {
         _viewModel = State(initialValue: StartAnalysisViewModel(videoURL: videoURL, onSave: onSave))
     }
-
+    
     var body: some View {
-        VStack {
-            Text("動画を確認")
-                .font(.title)
-                .fontWeight(.bold)
-                .padding(.bottom, 20)
-            Divider()
-            
-            if let player = viewModel.player {
-                VideoPlayer(player: player)
-                    .frame(width: 300, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(radius: 6)
-            }
-
-            Text("分析する種目を選択")
-                .font(.title2)
-                .fontWeight(.bold)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal)
-                .padding(.top, 40)
-            
-            HStack(spacing: 8) {
-                ForEach(["パス", "シュート", "ドリブル"], id: \.self) { skill in
-                    Button(skill) {
-                        viewModel.selectedSkill = skill
+        NavigationStack{
+            ZStack {
+                Color.appBackground.ignoresSafeArea()
+                VStack {
+                    Text("動画を確認")
+                        .font(.title)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.appText)
+                        .padding(.bottom, 20)
+                    Divider()
+                    
+                    if let player = viewModel.player {
+                        VideoPlayer(player: player)
+                            .frame(width: 300, height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .shadow(radius: 6)
                     }
-                    .fontWeight(.heavy)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    .background(viewModel.selectedSkill == skill ? Color.blue : Color.blue.opacity(0.3), in: RoundedRectangle(cornerRadius: 40))
-                    .foregroundStyle(.white)
-                }
-            }
-            .padding(.bottom, 10)
-            
-            Text(viewModel.selectedSkill.map { "\($0)を分析します" } ?? "種目を選んでください")
-                .font(.subheadline)
-                .foregroundStyle(viewModel.selectedSkill != nil ? Color.blue : Color.secondary)
-                .padding(.bottom, 20)
-            
-            if viewModel.isLoading {
-                VStack(spacing: 12) {
-                    ProgressView()
-                        .scaleEffect(1.2)
-                    Text(viewModel.loadingMessage)
+                    
+                    Text("分析する種目を選択")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.appText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                        .padding(.top, 40)
+                    
+                    HStack(spacing: 8) {
+                        ForEach(["パス", "シュート", "ドリブル"], id: \.self) { skill in
+                            Button(skill) {
+                                viewModel.selectedSkill = skill
+                            }
+                            .fontWeight(.heavy)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .background(viewModel.selectedSkill == skill ? Color.appPrimary : Color.appPrimary.opacity(0.3), in: RoundedRectangle(cornerRadius: 40))
+                            .foregroundStyle(.white)
+                        }
+                    }
+                    .padding(.bottom, 10)
+                    
+                    Text(viewModel.selectedSkill.map { "\($0)を分析します" } ?? "種目を選んでください")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.vertical, 20)
-            } else {
-                Button {
-                    viewModel.startAnalysis()
-                } label: {
-                    Text("分析を開始")
+                        .foregroundStyle(viewModel.selectedSkill != nil ? Color.appPrimary : Color.appTextSecondary)
+                        .padding(.bottom, 20)
+                    
+                    if viewModel.isLoading {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                                .scaleEffect(1.2)
+                            Text(viewModel.loadingMessage)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.appTextSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(.vertical, 20)
+                    } else {
+                        NavigationLink("次へ"){
+                            StrikerSelectView()
+                        }
                         .font(.title)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
                         .frame(maxWidth: 250)
                         .padding(.vertical, 14)
-                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 20))
+                        .background(Color.appPrimary, in: RoundedRectangle(cornerRadius: 20))
+//                        Button {
+//                            viewModel.startAnalysis()
+//                        } label: {
+//                            Text("分析を開始")
+//                                .font(.title)
+//                                .fontWeight(.bold)
+//                                .foregroundStyle(.white)
+//                                .frame(maxWidth: 250)
+//                                .padding(.vertical, 14)
+//                                .background(Color.appPrimary, in: RoundedRectangle(cornerRadius: 20))
+//                        }
+                    }
+                    Spacer()
                 }
             }
-            Spacer()
-        }
-        .onAppear {
-            viewModel.setupServices()
-        }
-        .alert("エラー", isPresented: Binding(
-            get: { viewModel.errorMessage != nil },
-            set: { if !$0 { viewModel.errorMessage = nil } }
-        )) {
-            Button("OK") { viewModel.errorMessage = nil }
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
-        .navigationDestination(isPresented: $viewModel.isAnalysisStarted) {
-            if let data = viewModel.analysisData {
-                AnalysisResults(soccerData: data, onSave: viewModel.onSave)
+            .onAppear {
+                viewModel.setupServices()
+            }
+            .alert("エラー", isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )) {
+                Button("OK") { viewModel.errorMessage = nil }
+            } message: {
+                Text(viewModel.errorMessage ?? "")
+            }
+            .navigationDestination(isPresented: $viewModel.isAnalysisStarted) {
+                if let data = viewModel.analysisData {
+                    AnalysisResults(soccerData: data, onSave: viewModel.onSave)
+                }
             }
         }
     }

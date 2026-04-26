@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 # さっき作ったyolo_tracker.pyから関数を読み込む
-from yolo_tracker import analyze_video
+from yolo_tracker import analyze_video, preload_models
 
 app = FastAPI()
 
@@ -15,6 +15,9 @@ UPLOAD_DIR = Path("uploads")
 OUTPUT_DIR = Path("outputs")
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+
+# サーバー起動時にモデルをプリロード（リクエストごとの読み込みを回避）
+pose_model, ball_model = preload_models()
 
 # アプリから動画を受け取って解析するエンドポイント
 @app.post("/analyze")
@@ -36,8 +39,9 @@ async def analyze_endpoint(file: UploadFile = File(...)):
         print(f"動画を受信・安全に保存しました: {safe_filename} (元: {file.filename})")
         print(f"解析を開始します...")
         
-        # 2. YOLOで解析実行 (Pathオブジェクトを文字列に変換して渡す)
-        result_data = analyze_video(str(video_path), str(OUTPUT_DIR))
+        # 2. YOLOで解析実行 (プリロード済みモデルを渡す)
+        result_data = analyze_video(str(video_path), str(OUTPUT_DIR),
+                                    pose_model=pose_model, ball_model=ball_model)
         
         print(f"✅ 解析が完了しました！")
         print(f"----------------------------------------\n")

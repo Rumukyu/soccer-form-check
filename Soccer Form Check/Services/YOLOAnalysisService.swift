@@ -38,7 +38,6 @@ actor YOLOAnalysisService {
     /// - Parameter videoURL: 解析する動画ファイルの URL
     /// - Returns: YOLOResponse（座標データ + 解析済み動画 URL）
     func analyze(videoURL: URL) async throws -> YOLOResponse {
-        let videoData = try Data(contentsOf: videoURL)
         let boundary = "boundary-\(UUID().uuidString)"
 
         // リクエスト構築
@@ -48,21 +47,32 @@ actor YOLOAnalysisService {
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 300 // 長い動画に対応するため5分
 
-        // multipart/form-data ボディを組み立て
-        var body = Data()
+        // テンポラリファイルに multipart ボディを組み立てて書き出す（メモリ節約）
+        let tempFileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
 
-        // ファイルパート
         let filename = videoURL.lastPathComponent
-        body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
-        body.append("Content-Type: video/mp4\r\n\r\n".data(using: .utf8)!)
-        body.append(videoData)
-        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
 
-        request.httpBody = body
+        // ヘッダー部分を書き込み
+        var header = Data()
+        header.append("--\(boundary)\r\n".data(using: .utf8)!)
+        header.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
+        header.append("Content-Type: video/mp4\r\n\r\n".data(using: .utf8)!)
+        try header.write(to: tempFileURL)
 
-        // 送信
-        let (data, response) = try await URLSession.shared.data(for: request)
+        // 動画本体 + フッターをファイルに追記
+        let fileHandle = try FileHandle(forWritingTo: tempFileURL)
+        fileHandle.seekToEndOfFile()
+        let videoData = try Data(contentsOf: videoURL)
+        fileHandle.write(videoData)
+        fileHandle.write("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        try fileHandle.close()
+
+        // ファイルから直接ストリーム送信（メモリに全体を保持しない）
+        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: tempFileURL)
+
+        // テンポラリファイルを削除
+        try? FileManager.default.removeItem(at: tempFileURL)
 
         // HTTP ステータスコード確認
         if let httpResponse = response as? HTTPURLResponse,

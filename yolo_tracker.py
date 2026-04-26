@@ -3,12 +3,30 @@ import csv
 import os
 from ultralytics import YOLO
 
-def analyze_video(video_path: str, output_dir: str):
+def preload_models():
+    """サーバー起動時に一度だけ呼び出し、モデルをメモリに保持する"""
+    print("🔄 YOLOモデルをプリロード中...")
+    pose_model = YOLO("yolo11n-pose.pt")
+    ball_model = YOLO("yolo11n.pt")
+    print("✅ モデルのプリロード完了")
+    return pose_model, ball_model
+
+def analyze_video(video_path: str, output_dir: str,
+                  pose_model=None, ball_model=None, frame_skip: int = 2):
     """
     動画を読み込み、YOLOv11で解析して結果を返すメイン関数
+    
+    Args:
+        video_path: 入力動画のパス
+        output_dir: 出力先ディレクトリ
+        pose_model: プリロード済みの姿勢推定モデル（Noneなら内部で読み込む）
+        ball_model: プリロード済みのボール検知モデル（Noneなら内部で読み込む）
+        frame_skip: 何フレームに1回解析するか（2 = 2フレームに1回）
     """
     # 1. 準備 (モデルと入出力)
-    pose_model, ball_model = _init_models()
+    if pose_model is None or ball_model is None:
+        pose_model, ball_model = _init_models()
+    
     cap, out, fps, width, height, output_video_path, output_csv_path = _setup_io(video_path, output_dir)
 
     frame_index = 0
@@ -24,6 +42,12 @@ def analyze_video(video_path: str, output_dir: str):
             if not ret:
                 break
 
+            # フレームスキップ: 全フレーム解析しなくても精度は十分
+            if frame_index % frame_skip != 0:
+                out.write(frame)  # 未解析フレームはそのまま書き出し
+                frame_index += 1
+                continue
+
             # 1フレームの解析
             frame_data, annotated_frame = _process_frame(frame, pose_model, ball_model, frame_index)
             
@@ -36,6 +60,8 @@ def analyze_video(video_path: str, output_dir: str):
     # 3. 終了処理
     cap.release()
     out.release()
+    
+    print(f"📊 解析完了: 総フレーム {frame_index}, 解析フレーム {len(json_frames)}")
     
     return {
         "analyzed_video_path": output_video_path,

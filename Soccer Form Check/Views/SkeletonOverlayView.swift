@@ -38,14 +38,14 @@ struct SkeletonOverlayView: View {
                     var path = Path()
                     path.move(to: ptA)
                     path.addLine(to: ptB)
-                    context.stroke(path, with: .color(.green.opacity(0.8)), lineWidth: 2)
+                    context.stroke(path, with: .color(.appPrimary.opacity(0.8)), lineWidth: 2)
                 }
 
                 // 関節を点で描画
                 for (_, point) in pose.joints {
                     let pt = convert(point, in: size)
                     let rect = CGRect(x: pt.x - 5, y: pt.y - 5, width: 10, height: 10)
-                    context.fill(Path(ellipseIn: rect), with: .color(.red))
+                    context.fill(Path(ellipseIn: rect), with: .color(.appPrimary))
                 }
             }
         }

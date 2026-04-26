@@ -14,7 +14,7 @@ struct VideoPicker: UIViewControllerRepresentable {
         let picker = UIImagePickerController()
         picker.sourceType = sourceType
         picker.mediaTypes = ["public.movie"]
-        picker.videoQuality = .typeHigh // TODO: API連携時に .typeHigh に戻す
+        picker.videoQuality = .type640x480 // YOLOの入力解像度に合わせて最適化
         picker.delegate = context.coordinator
         return picker
     }
