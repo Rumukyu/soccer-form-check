@@ -28,7 +28,7 @@ struct StartAnalysisView: View {
                             .shadow(radius: 6)
                     }
                     
-                    Text("分析する種目を選択")
+                    Text("コンディション")
                         .font(.title2)
                         .fontWeight(.bold)
                         .foregroundStyle(Color.appText)
@@ -37,22 +37,22 @@ struct StartAnalysisView: View {
                         .padding(.top, 40)
                     
                     HStack(spacing: 8) {
-                        ForEach(["パス", "シュート", "ドリブル"], id: \.self) { skill in
-                            Button(skill) {
-                                viewModel.selectedSkill = skill
+                        ForEach(ConditionType.allCases, id: \.self) { condition in
+                            Button(condition.rawValue) {
+                                viewModel.selectedCondition = condition
                             }
                             .fontWeight(.heavy)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
-                            .background(viewModel.selectedSkill == skill ? Color.appPrimary : Color.appPrimary.opacity(0.3), in: RoundedRectangle(cornerRadius: 40))
+                            .background(viewModel.selectedCondition == condition ? Color.appPrimary : Color.appPrimary.opacity(0.3), in: RoundedRectangle(cornerRadius: 40))
                             .foregroundStyle(.white)
                         }
                     }
                     .padding(.bottom, 10)
                     
-                    Text(viewModel.selectedSkill.map { "\($0)を分析します" } ?? "種目を選んでください")
+                    Text(viewModel.selectedCondition.map { "コンディション: \($0.rawValue)" } ?? "コンディションを選んでください")
                         .font(.subheadline)
-                        .foregroundStyle(viewModel.selectedSkill != nil ? Color.appPrimary : Color.appTextSecondary)
+                        .foregroundStyle(viewModel.selectedCondition != nil ? Color.appPrimary : Color.appTextSecondary)
                         .padding(.bottom, 20)
                     
                     if viewModel.isLoading {

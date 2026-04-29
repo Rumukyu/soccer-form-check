@@ -7,7 +7,8 @@ class StartAnalysisViewModel {
     var videoURL: URL
     var onSave: () -> Void
     
-    var selectedSkill: String? = nil
+    var selectedSkill: SkillType? = nil
+    var selectedCondition: ConditionType? = nil
     var isAnalysisStarted = false
     var analysisData: SoccerData? = nil
     var player: AVPlayer?
@@ -37,8 +38,8 @@ class StartAnalysisViewModel {
     }
     
     func startAnalysis() {
-        guard let skill = selectedSkill,
-              let skillType = SkillType(rawValue: skill),
+        guard let condition = selectedCondition,
+              let skillType = selectedSkill,
               let yoloService = yoloService,
               let geminiService = geminiService else { return }
         
@@ -72,9 +73,10 @@ class StartAnalysisViewModel {
 
                 // === SoccerData を作成 ===
                 analysisData = SoccerData(
-                    title: skill,
+                    title: condition.rawValue,
                     date: Date(),
                     skillType: skillType,
+                    conditionType: condition,
                     totalScore: result.totalScore,
                     footScore: result.footScore,
                     timingScore: result.timingScore,
