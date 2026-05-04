@@ -3,6 +3,8 @@ from fastapi.responses import JSONResponse, FileResponse
 import shutil
 import os
 import uuid
+from pydantic import BaseModel
+import httpx
 from pathlib import Path
 
 # さっき作ったyolo_tracker.pyから関数を読み込む
@@ -57,6 +59,47 @@ async def analyze_endpoint(file: UploadFile = File(...)):
     except Exception as e:
         print(f"❌ エラー発生: {e}")
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+# MARK: - フィードバック生成エンドポイント (Ollama連携)
+
+class FeedbackRequest(BaseModel):
+    total_score: int
+    skill_type: str
+
+@app.post("/feedback")
+async def generate_feedback(req: FeedbackRequest):
+    try:
+        # Ollama のローカル API にリクエストを送信
+        # プロンプトを構築
+        prompt = f"""あなたはプロのサッカーコーチです。
+生徒の「{req.skill_type}」の動作を分析した結果、総合スコアは 100点中 {req.total_score}点 でした。
+このスコアに基づいて、改善のための具体的で励ましになるアドバイスを日本語で2〜3文で出力してください。
+挨拶や余計な説明は省き、アドバイスの本文のみを出力してください。選手本人が実行できるアドバイスのみにしてください
+"""
+        
+        print(f"🤖 Ollama にフィードバック生成をリクエスト中... (スコア: {req.total_score})")
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.post("http://localhost:11434/api/generate", json={
+                "model": "gemma",  # ユーザー指定に合わせて「gemma」に設定 (Ollamaのモデル名に合わせて変更可)
+                "prompt": prompt,
+                "stream": False
+            }, timeout=60.0)
+            
+            response.raise_for_status()
+            data = response.json()
+            feedback_text = data.get("response", "").strip()
+            
+            if not feedback_text:
+                feedback_text = "スコアに基づいたアドバイスを生成できませんでしたが、基礎練習を継続してください！"
+                
+            print(f"✅ フィードバック生成完了: {feedback_text}")
+            return {"feedback": feedback_text}
+            
+    except Exception as e:
+        print(f"❌ Ollama エラー: {e}")
+        # フォールバックメッセージ
+        return {"feedback": f"素晴らしいトライです！スコアは {req.total_score}点 でした。さらに反復練習を続けてフォームを定着させましょう。"}
 
 # アプリから「解析済みの動画」を再生・ダウンロードするための窓口
 @app.get("/video/{filename}")

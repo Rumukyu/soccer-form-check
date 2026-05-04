@@ -60,8 +60,8 @@ private extension MainView {
     var recentSectionHeader: some View {
         Text("最近の分析")
             .font(.title2)
-            .fontWeight(.medium)
-            .foregroundStyle(Color.appText)
+            .fontWeight(.bold)
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
             .padding(.top, 20)
@@ -270,7 +270,11 @@ struct AnalysisRowView: View {
         }
         .contentShape(Rectangle())
         .padding()
-        .background(Color.appSurface, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(hex: "262A26"), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.appPrimary.opacity(0.18), lineWidth: 1)
+        }
         .padding(.horizontal)
         .padding(.vertical, 4)
     }

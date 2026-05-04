@@ -7,8 +7,9 @@ class StartAnalysisViewModel {
     var videoURL: URL
     var onSave: () -> Void
     
-    var selectedSkill: SkillType? = nil
+    var selectedSkill: SkillType? = .shoot
     var selectedCondition: ConditionType? = nil
+    var freeMemo = ""
     var isAnalysisStarted = false
     var analysisData: SoccerData? = nil
     var player: AVPlayer?
@@ -17,7 +18,7 @@ class StartAnalysisViewModel {
     var errorMessage: String? = nil
     
     private var yoloService: YOLOAnalysisService?
-    private var geminiService: GeminiAnalysisService?
+    private let scoringService = LocalScoringService()
     
     init(videoURL: URL, onSave: @escaping () -> Void) {
         self.videoURL = videoURL
@@ -32,22 +33,18 @@ class StartAnalysisViewModel {
         if yoloService == nil {
             yoloService = YOLOAnalysisService()
         }
-        if geminiService == nil {
-            geminiService = GeminiAnalysisService()
-        }
     }
     
     func startAnalysis() {
         guard let condition = selectedCondition,
               let skillType = selectedSkill,
-              let yoloService = yoloService,
-              let geminiService = geminiService else { return }
+              let yoloService = yoloService else { return }
         
         Task { @MainActor in
             isLoading = true
             do {
                 // === Step 1: YOLO サーバーで骨格座標を取得 ===
-                loadingMessage = "🖥️ M4 Macで解析中...\n動画をYOLOサーバーに送信しています"
+                loadingMessage = "解析中...\n動画をYOLOサーバーに送信しています"
                 let yoloResponse = try await yoloService.analyze(videoURL: videoURL)
 
                 // 解析済み動画の URL を構築
@@ -64,11 +61,18 @@ class StartAnalysisViewModel {
                 let framesData = try encoder.encode(yoloResponse.frames)
                 let framesJSON = String(data: framesData, encoding: .utf8) ?? "[]"
 
-                // === Step 2: Gemini に座標データを送ってフィードバック取得 ===
-                loadingMessage = "🤖 AIがフィードバック作成中...\n座標データを分析しています"
-                let result = try await geminiService.analyzeWithCoordinates(
-                    frames: yoloResponse.frames,
+                // === Step 2: ローカルでスコアを計算 ===
+                loadingMessage = "スコアを計算中..."
+                let scores = scoringService.calculateScores(
+                    from: yoloResponse.frames,
                     skillType: skillType
+                )
+
+                // === Step 3: Pythonサーバー (Ollama) でフィードバック生成 ===
+                loadingMessage = "AIがフィードバック作成中..."
+                let feedback = try await yoloService.generateFeedback(
+                    totalScore: scores.totalScore,
+                    skillType: skillType.rawValue
                 )
 
                 // === SoccerData を作成 ===
@@ -77,11 +81,11 @@ class StartAnalysisViewModel {
                     date: Date(),
                     skillType: skillType,
                     conditionType: condition,
-                    totalScore: result.totalScore,
-                    footScore: result.footScore,
-                    timingScore: result.timingScore,
-                    bodyScore: result.bodyScore,
-                    feedback: result.feedback,
+                    totalScore: scores.totalScore,
+                    footScore: scores.footScore,
+                    timingScore: scores.timingScore,
+                    bodyScore: scores.bodyScore,
+                    feedback: feedback,
                     videoPath: videoURL.path,
                     analysisFramesJSON: framesJSON,
                     analyzedVideoURL: analyzedVideoURLString
