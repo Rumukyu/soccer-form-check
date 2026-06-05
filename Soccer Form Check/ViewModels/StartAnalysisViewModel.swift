@@ -19,6 +19,7 @@ class StartAnalysisViewModel {
     
     private var yoloService: YOLOAnalysisService?
     private let scoringService = LocalScoringService()
+    private let feedbackService = LocalFeedbackService()
     
     init(videoURL: URL, onSave: @escaping () -> Void) {
         self.videoURL = videoURL
@@ -68,11 +69,11 @@ class StartAnalysisViewModel {
                     skillType: skillType
                 )
 
-                // === Step 3: Pythonサーバー (Ollama) でフィードバック生成 ===
-                loadingMessage = "AIがフィードバック作成中..."
-                let feedback = try await yoloService.generateFeedback(
-                    totalScore: scores.totalScore,
-                    skillType: skillType.rawValue
+                // === Step 3: ローカルでフィードバック生成 ===
+                loadingMessage = "フィードバックを作成中..."
+                let feedback = feedbackService.generateFeedback(
+                    scores: scores,
+                    skillType: skillType
                 )
 
                 // === SoccerData を作成 ===

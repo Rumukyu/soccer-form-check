@@ -6,9 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		F94CF8DB2F86A0A500F395DC /* MediaPipeTasksVision.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MediaPipeTasksVision.xcframework; path = Pods/MediaPipeTasksVision/frameworks/MediaPipeTasksVision.xcframework; sourceTree = "<group>"; };
 		F9CFBB882F742E19006CB4E8 /* Soccer Form Check.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Soccer Form Check.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -351,20 +348,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-		F97110D22FA88E86003C50AF /* XCLocalSwiftPackageReference "AIAnalyzer" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = AIAnalyzer;
-		};
-/* End XCLocalSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		F97110D32FA88E86003C50AF /* AIAnalyzer */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = AIAnalyzer;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = F9CFBB802F742E19006CB4E8 /* Project object */;
 }

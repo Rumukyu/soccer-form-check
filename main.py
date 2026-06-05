@@ -73,33 +73,51 @@ async def generate_feedback(req: FeedbackRequest):
         # プロンプトを構築
         prompt = f"""あなたはプロのサッカーコーチです。
 生徒の「{req.skill_type}」の動作を分析した結果、総合スコアは 100点中 {req.total_score}点 でした。
+ボディのスコアは「{req.body_score}」、足のスコアは「{req.foot_score}」でした。
 このスコアに基づいて、改善のための具体的で励ましになるアドバイスを日本語で2〜3文で出力してください。
-挨拶や余計な説明は省き、アドバイスの本文のみを出力してください。選手本人が実行できるアドバイスのみにしてください
+挨拶や余計な説明は省き、アドバイスの本文のみを出力してください。また、選手本人が実行できるアドバイスのみにしてください
+具体的に修正すべき点をいくつか提案してください。
 """
         
         print(f"🤖 Ollama にフィードバック生成をリクエスト中... (スコア: {req.total_score})")
         
         async with httpx.AsyncClient() as client:
-            response = await client.post("http://localhost:11434/api/generate", json={
-                "model": "gemma",  # ユーザー指定に合わせて「gemma」に設定 (Ollamaのモデル名に合わせて変更可)
-                "prompt": prompt,
-                "stream": False
-            }, timeout=60.0)
-            
-            response.raise_for_status()
-            data = response.json()
-            feedback_text = data.get("response", "").strip()
-            
-            if not feedback_text:
-                feedback_text = "スコアに基づいたアドバイスを生成できませんでしたが、基礎練習を継続してください！"
+            print(f"📡 Ollama にリクエスト送信中... (モデル: gemma4:latest)")
+            try:
+                response = await client.post("http://localhost:11434/api/generate", json={
+                    "model": "gemma4:latest",  # 明示的に :latest を指定
+                    "prompt": prompt,
+                    "stream": False
+                }, timeout=90.0) # タイムアウトを少し長めに設定
                 
-            print(f"✅ フィードバック生成完了: {feedback_text}")
-            return {"feedback": feedback_text}
+                if response.status_code != 200:
+                    print(f"⚠️ Ollama がステータスコード {response.status_code} を返しました: {response.text}")
+                
+                response.raise_for_status()
+                data = response.json()
+                feedback_text = data.get("response", "").strip()
+                
+                if not feedback_text:
+                    feedback_text = "スコアに基づいたアドバイスを生成できませんでしたが、基礎練習を継続してください！"
+                    
+                print(f"✅ フィードバック生成完了: {feedback_text}")
+                return {"feedback": feedback_text}
+            
+            except httpx.ConnectError:
+                print("❌ Ollama サーバーに接続できません。Ollama が起動しているか確認してください。")
+                raise
+            except httpx.TimeoutException:
+                print("❌ Ollama の応答がタイムアウトしました。モデルの読み込みに時間がかかっている可能性があります。")
+                raise
+            except Exception as e:
+                import traceback
+                print(f"❌ Ollama リクエスト中に予期しないエラーが発生しました:\n{traceback.format_exc()}")
+                raise
             
     except Exception as e:
-        print(f"❌ Ollama エラー: {e}")
-        # フォールバックメッセージ
+        # 最終的なフォールバック
         return {"feedback": f"素晴らしいトライです！スコアは {req.total_score}点 でした。さらに反復練習を続けてフォームを定着させましょう。"}
+
 
 # アプリから「解析済みの動画」を再生・ダウンロードするための窓口
 @app.get("/video/{filename}")

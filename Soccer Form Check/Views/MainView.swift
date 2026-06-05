@@ -90,8 +90,8 @@ private extension MainView {
                     .buttonStyle(.plain)
                 }
 
-                // 履歴リスト（新しい順）
-                ForEach(soccerDataList.reversed()) { soccerData in
+                // 履歴リスト（最新カードの次に新しいものから表示）
+                ForEach(Array(soccerDataList.dropLast().reversed())) { soccerData in
                     NavigationLink(destination: DetailView(soccerData: soccerData)) {
                         AnalysisRowView(soccerData: soccerData)
                     }

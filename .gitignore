@@ -20,3 +20,6 @@ Pods/
 #media data
 uploads/
 outputs/
+
+#Aidata
+.gemma-2b-it-gpu-int4.bin
