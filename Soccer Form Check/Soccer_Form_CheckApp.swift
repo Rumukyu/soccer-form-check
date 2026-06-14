@@ -19,7 +19,7 @@ struct Soccer_Form_CheckApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack {
-                MainView()
+                HomeTabView()
             }
         }
         .modelContainer(modelContainer)

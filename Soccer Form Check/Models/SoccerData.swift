@@ -1,7 +1,7 @@
 import SwiftData
 import Foundation
 
-enum SkillType: String, Codable {
+enum SkillType: String, Codable, CaseIterable {
     case pass = "パス"
     case shoot = "シュート"
     case dribble = "ドリブル"

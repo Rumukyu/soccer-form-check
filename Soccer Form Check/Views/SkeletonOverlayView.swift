@@ -1,39 +1,30 @@
 import SwiftUI
-import CoreMedia
 
 struct SkeletonOverlayView: View {
-    let pose: PoseFrame
+    let frame: YOLOFrame
 
-    // 繋ぐ関節のペア（MediaPipe ランドマーク番号）
     private let bones: [(Int, Int)] = [
-        (PoseLandmark.nose.rawValue,          PoseLandmark.leftShoulder.rawValue),
-        (PoseLandmark.nose.rawValue,          PoseLandmark.rightShoulder.rawValue),
-        (PoseLandmark.leftShoulder.rawValue,  PoseLandmark.rightShoulder.rawValue),
-        (PoseLandmark.leftShoulder.rawValue,  PoseLandmark.leftElbow.rawValue),
-        (PoseLandmark.rightShoulder.rawValue, PoseLandmark.rightElbow.rawValue),
-        (PoseLandmark.leftElbow.rawValue,     PoseLandmark.leftWrist.rawValue),
-        (PoseLandmark.rightElbow.rawValue,    PoseLandmark.rightWrist.rawValue),
-        (PoseLandmark.leftShoulder.rawValue,  PoseLandmark.leftHip.rawValue),
-        (PoseLandmark.rightShoulder.rawValue, PoseLandmark.rightHip.rawValue),
-        (PoseLandmark.leftHip.rawValue,       PoseLandmark.rightHip.rawValue),
-        (PoseLandmark.leftHip.rawValue,       PoseLandmark.leftKnee.rawValue),
-        (PoseLandmark.rightHip.rawValue,      PoseLandmark.rightKnee.rawValue),
-        (PoseLandmark.leftKnee.rawValue,      PoseLandmark.leftAnkle.rawValue),
-        (PoseLandmark.rightKnee.rawValue,     PoseLandmark.rightAnkle.rawValue),
+        (0, 5), (0, 6), (5, 6),
+        (5, 7), (6, 8), (7, 9), (8, 10),
+        (5, 11), (6, 12), (11, 12),
+        (11, 13), (12, 14), (13, 15), (14, 16)
     ]
 
     var body: some View {
         GeometryReader { _ in
             Canvas { context, size in
-                // 骨格ラインを描画
                 for (indexA, indexB) in bones {
                     guard
-                        let a = pose.joints[indexA],
-                        let b = pose.joints[indexB]
+                        frame.keypoints.indices.contains(indexA),
+                        frame.keypoints.indices.contains(indexB)
                     else { continue }
 
-                    let ptA = convert(a, in: size)
-                    let ptB = convert(b, in: size)
+                    let a = frame.keypoints[indexA]
+                    let b = frame.keypoints[indexB]
+                    guard a.confidence > 0.3, b.confidence > 0.3 else { continue }
+
+                    let ptA = convert(x: a.x, y: a.y, in: size)
+                    let ptB = convert(x: b.x, y: b.y, in: size)
 
                     var path = Path()
                     path.move(to: ptA)
@@ -41,9 +32,8 @@ struct SkeletonOverlayView: View {
                     context.stroke(path, with: .color(.appPrimary.opacity(0.8)), lineWidth: 2)
                 }
 
-                // 関節を点で描画
-                for (_, point) in pose.joints {
-                    let pt = convert(point, in: size)
+                for keypoint in frame.keypoints where keypoint.confidence > 0.3 {
+                    let pt = convert(x: keypoint.x, y: keypoint.y, in: size)
                     let rect = CGRect(x: pt.x - 5, y: pt.y - 5, width: 10, height: 10)
                     context.fill(Path(ellipseIn: rect), with: .color(.appPrimary))
                 }
@@ -51,35 +41,43 @@ struct SkeletonOverlayView: View {
         }
     }
 
-    // MediaPipe座標（左上原点・Y下向き・0〜1正規化）→ SwiftUI座標に変換
-    private func convert(_ point: CGPoint, in size: CGSize) -> CGPoint {
+    private func convert(x: Double, y: Double, in size: CGSize) -> CGPoint {
         CGPoint(
-            x: point.x * size.width,
-            y: point.y * size.height
+            x: x / 640.0 * size.width,
+            y: y / 640.0 * size.height
         )
     }
 }
 
 #Preview {
-    let mockPose = PoseFrame(
-        time: .zero,
-        joints: [
-            PoseLandmark.nose.rawValue:          CGPoint(x: 0.5,  y: 0.10),
-            PoseLandmark.rightShoulder.rawValue: CGPoint(x: 0.62, y: 0.28),
-            PoseLandmark.leftShoulder.rawValue:  CGPoint(x: 0.38, y: 0.28),
-            PoseLandmark.rightHip.rawValue:      CGPoint(x: 0.58, y: 0.50),
-            PoseLandmark.leftHip.rawValue:       CGPoint(x: 0.42, y: 0.50),
-            PoseLandmark.rightKnee.rawValue:     CGPoint(x: 0.60, y: 0.70),
-            PoseLandmark.leftKnee.rawValue:      CGPoint(x: 0.40, y: 0.70),
-            PoseLandmark.rightAnkle.rawValue:    CGPoint(x: 0.61, y: 0.90),
-            PoseLandmark.leftAnkle.rawValue:     CGPoint(x: 0.39, y: 0.90),
+    let mockFrame = YOLOFrame(
+        frameIndex: 0,
+        personBox: [200, 80, 440, 560],
+        keypoints: [
+            YOLOKeypoint(x: 320, y: 100, confidence: 0.95),
+            YOLOKeypoint(x: 310, y: 90, confidence: 0.9),
+            YOLOKeypoint(x: 330, y: 90, confidence: 0.9),
+            YOLOKeypoint(x: 300, y: 100, confidence: 0.8),
+            YOLOKeypoint(x: 340, y: 100, confidence: 0.8),
+            YOLOKeypoint(x: 280, y: 200, confidence: 0.95),
+            YOLOKeypoint(x: 360, y: 200, confidence: 0.95),
+            YOLOKeypoint(x: 260, y: 300, confidence: 0.9),
+            YOLOKeypoint(x: 380, y: 300, confidence: 0.9),
+            YOLOKeypoint(x: 240, y: 380, confidence: 0.85),
+            YOLOKeypoint(x: 400, y: 380, confidence: 0.85),
+            YOLOKeypoint(x: 290, y: 350, confidence: 0.95),
+            YOLOKeypoint(x: 350, y: 350, confidence: 0.95),
+            YOLOKeypoint(x: 285, y: 460, confidence: 0.9),
+            YOLOKeypoint(x: 355, y: 460, confidence: 0.9),
+            YOLOKeypoint(x: 280, y: 560, confidence: 0.9),
+            YOLOKeypoint(x: 360, y: 560, confidence: 0.9)
         ],
-        confidence: [:]
+        ballBox: nil
     )
 
     ZStack {
         Color.black
-        SkeletonOverlayView(pose: mockPose)
+        SkeletonOverlayView(frame: mockFrame)
     }
     .frame(width: 300, height: 400)
 }

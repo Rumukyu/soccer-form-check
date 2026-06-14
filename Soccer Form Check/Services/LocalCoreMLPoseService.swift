@@ -9,6 +9,8 @@ struct CoreMLPoseInferenceResult {
     let outputName: String
     let shape: [NSNumber]
     let sampleValues: [Double]
+    /// CoreML が返した生の MLMultiArray（デコーダで直接使用する）
+    let multiArray: MLMultiArray?
 }
 
 enum LocalCoreMLPoseError: LocalizedError {
@@ -45,7 +47,7 @@ actor LocalCoreMLPoseService {
                 print("Core ML pose inference failed: \(error.localizedDescription)")
             }
         }
-        request.imageCropAndScaleOption = .scaleFit
+        request.imageCropAndScaleOption = .scaleFill
 
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
         try handler.perform([request])
@@ -82,10 +84,12 @@ actor LocalCoreMLPoseService {
         if let featureObservation = observation as? VNCoreMLFeatureValueObservation {
             let featureValue = featureObservation.featureValue
             if let multiArray = featureValue.multiArrayValue {
+                // multiArray 本体をそのまま保持する（デコーダが直接参照するため）
                 return CoreMLPoseInferenceResult(
                     outputName: featureObservation.featureName,
                     shape: multiArray.shape,
-                    sampleValues: sampleValues(from: multiArray, limit: 12)
+                    sampleValues: sampleValues(from: multiArray, limit: 12), // デバッグ確認用
+                    multiArray: multiArray
                 )
             }
 
@@ -102,7 +106,8 @@ actor LocalCoreMLPoseService {
                     Double(box.origin.y),
                     Double(box.size.width),
                     Double(box.size.height)
-                ]
+                ],
+                multiArray: nil
             )
         }
 
@@ -117,7 +122,7 @@ actor LocalCoreMLPoseService {
     }
 }
 
-private extension MLFeatureType {
+extension MLFeatureType {
     var typeDescription: String {
         switch self {
         case .invalid: return "invalid"

@@ -14,19 +14,7 @@ struct StartAnalysisView: View {
             ZStack {
                 Color.appBackground.ignoresSafeArea()
                 VStack {
-                    Text("動画を確認")
-                        .font(.title)
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.appText)
-                        .padding(.bottom, 20)
-                    Divider()
                     
-                    if let player = viewModel.player {
-                        VideoPlayer(player: player)
-                            .frame(width: 300, height: 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .shadow(radius: 6)
-                    }
                     
                     Text("コンディション")
                         .font(.title2)
@@ -56,14 +44,38 @@ struct StartAnalysisView: View {
                         .font(.subheadline)
                         .foregroundStyle(viewModel.selectedCondition != nil ? Color.appPrimary : Color.appTextSecondary)
                         .padding(.bottom, 20)
+                    Text("分析する項目")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.appText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                    
+                    Picker("スキルタイプ", selection: Binding(
+                        get: { viewModel.selectedSkill ?? .shoot },
+                        set: { viewModel.selectedSkill = $0 }
+                    )) {
+                        ForEach(SkillType.allCases, id: \.self) { skill in
+                            Text(skill.rawValue).tag(skill)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(Color.appPrimary)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.appSurface, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(Color.appText)
+                    .padding(.horizontal)
+                    .padding(.bottom, 20)
+                    
                     Text("フリーメモ")
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal)
                         .font(.title2)
-
-                    TextField("メモを入力", text: $viewModel.freeMemo, axis: .vertical)
+                    
+                    TextField("練習内容を細かく書くことでAIの質が上がります（ロングシュート、ロングパスなど）", text: $viewModel.freeMemo, axis: .vertical)
                         .lineLimit(3, reservesSpace: true)
                         .padding()
                         .background(Color.appSurface, in: RoundedRectangle(cornerRadius: 12))
@@ -118,7 +130,7 @@ struct StartAnalysisView: View {
             }
         }
     }
-
+    
     private func conditionButton(_ condition: ConditionType) -> some View {
         Button(condition.rawValue) {
             viewModel.selectedCondition = condition
