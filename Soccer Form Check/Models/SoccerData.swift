@@ -6,6 +6,11 @@ enum SkillType: String, Codable, CaseIterable {
     case shoot = "シュート"
     case dribble = "ドリブル"
 }
+enum ShootType: String, Codable, CaseIterable {
+    case impact = "インパクト"
+    case carve = "カーブ"
+    case normal = "普通"
+}
 
 enum ConditionType: String, Codable, CaseIterable {
     case excellent = "絶好調"
@@ -21,6 +26,7 @@ class SoccerData {
     var date: Date
     var skillType: SkillType
     var conditionType: ConditionType?
+    var shootType: ShootType?
     var totalScore: Int
     var footScore: Int
     var timingScore: Int

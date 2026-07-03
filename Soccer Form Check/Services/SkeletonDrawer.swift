@@ -104,40 +104,41 @@ struct SkeletonDrawer {
         }
 
         // 1. 骨格線を描画
-        context.setStrokeColor(skeletonColor.cgColor)
         context.setLineWidth(lineWidth)
         context.setLineCap(.round)
 
-        for (i, j) in skeletonConnections {
-            guard i < frame.keypoints.count, j < frame.keypoints.count else { continue }
-            let kp1 = frame.keypoints[i]
-            let kp2 = frame.keypoints[j]
+        for person in frame.persons {
+            context.setStrokeColor(skeletonColor.cgColor)
+            for (i, j) in skeletonConnections {
+                guard i < person.keypoints.count, j < person.keypoints.count else { continue }
+                let kp1 = person.keypoints[i]
+                let kp2 = person.keypoints[j]
 
-            // confidence が閾値未満のキーポイントは描画しない
-            guard kp1.confidence >= keypointThreshold,
-                  kp2.confidence >= keypointThreshold else { continue }
+                // confidence が閾値未満のキーポイントは描画しない
+                guard kp1.confidence >= keypointThreshold,
+                      kp2.confidence >= keypointThreshold else { continue }
 
-            let p1 = toPoint(kp1)
-            let p2 = toPoint(kp2)
+                let p1 = toPoint(kp1)
+                let p2 = toPoint(kp2)
 
-            context.move(to: p1)
-            context.addLine(to: p2)
-        }
-        context.strokePath()
+                context.move(to: p1)
+                context.addLine(to: p2)
+            }
+            context.strokePath()
 
-        // 2. 関節点（丸）を描画
-        context.setFillColor(jointColor.cgColor)
-
-        for kp in frame.keypoints {
-            guard kp.confidence >= keypointThreshold else { continue }
-            let p = toPoint(kp)
-            let dotRect = CGRect(
-                x: p.x - jointRadius,
-                y: p.y - jointRadius,
-                width: jointRadius * 2,
-                height: jointRadius * 2
-            )
-            context.fillEllipse(in: dotRect)
+            // 2. 関節点（丸）を描画
+            context.setFillColor(jointColor.cgColor)
+            for kp in person.keypoints {
+                guard kp.confidence >= keypointThreshold else { continue }
+                let p = toPoint(kp)
+                let dotRect = CGRect(
+                    x: p.x - jointRadius,
+                    y: p.y - jointRadius,
+                    width: jointRadius * 2,
+                    height: jointRadius * 2
+                )
+                context.fillEllipse(in: dotRect)
+            }
         }
 
         // 3. ボールの枠を描画（検出されている場合のみ）

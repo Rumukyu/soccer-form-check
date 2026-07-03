@@ -27,7 +27,10 @@ struct CoreMLPoseDecoder {
     // MARK: - 定数
 
     /// 人物として認識する最低 confidence（これ未満は「人がいない」と判断）
-    static let personConfidenceThreshold: Double = 0.3
+    static let personConfidenceThreshold: Double = 0.55
+
+    /// 1フレームあたりの最大検出人数（これを超える低confidence検出はカットされる）
+    static let maxPersons: Int = 6
 
     /// キーポイントとして有効とみなす最低 confidence
     static let keypointConfidenceThreshold: Double = 0.3
@@ -37,45 +40,35 @@ struct CoreMLPoseDecoder {
 
     // MARK: - Public API
 
-    /// CoreML 推論結果から YOLOFrame を生成する（本実装）
+    /// CoreML 推論結果から検出された全人物 [YOLOPerson] をデコードする（NMS適用）
     ///
     /// - Parameters:
     ///   - inferenceResults: LocalCoreMLPoseService.predict() が返す配列
-    ///   - frameIndex: 動画の何フレーム目か（ループカウンターをそのまま渡す）
-    /// - Returns: デコード成功時は YOLOFrame、失敗時は nil
+    ///   - frameIndex: 動画の何フレーム目か
+    /// - Returns: デコードされた人物のリスト
     static func decode(
         inferenceResults: [CoreMLPoseInferenceResult],
         frameIndex: Int
-    ) -> YOLOFrame? {
+    ) -> [YOLOPerson] {
 
-        // 推論結果の最初の要素を使う
         guard let firstResult = inferenceResults.first else {
             print("⚠️ [CoreMLPoseDecoder] 推論結果が空です (frame: \(frameIndex))")
-            return nil
+            return []
         }
 
-        // LocalCoreMLPoseService が保持している MLMultiArray 本体を取り出す
         guard let multiArray = firstResult.multiArray else {
             print("⚠️ [CoreMLPoseDecoder] multiArray が nil です (frame: \(frameIndex))")
-            return nil
+            return []
         }
 
-        // MLMultiArray を使って本デコードを実行する
         return decodeFromMultiArray(multiArray, frameIndex: frameIndex)
     }
 
-    /// 【本実装用】MLMultiArray を直接受け取って YOLOFrame に変換する
-    ///
-    /// LocalCoreMLPoseService を修正して MLMultiArray を返すようにしたら
-    /// こちらのメソッドを使ってください
-    ///
-    /// - Parameters:
-    ///   - multiArray: CoreML が返した生の MLMultiArray [1, 56, 8400]
-    ///   - frameIndex: 動画のフレームインデックス
+    /// MLMultiArray から NMS を適用し、複数人の [YOLOPerson] にデコードする
     static func decodeFromMultiArray(
         _ multiArray: MLMultiArray,
         frameIndex: Int
-    ) -> YOLOFrame? {
+    ) -> [YOLOPerson] {
 
         // shape の確認
         let shape = multiArray.shape.map { $0.intValue }
@@ -85,65 +78,108 @@ struct CoreMLPoseDecoder {
               shape[2] > 0        // アンカー数
         else {
             print("⚠️ [CoreMLPoseDecoder] 想定外の出力形状: \(multiArray.shape)")
-            return nil
+            return []
         }
 
         let numAnchors = shape[2]
 
-        // --- Step A: 最も confidence が高いアンカーを探す ---
-        var bestAnchorIndex = 0
-        var bestConfidence = 0.0
+        var boxes: [[Double]] = []
+        var confidences: [Double] = []
+        var anchorIndices: [Int] = []
 
+        // --- Step A: 閾値を超える人物アンカーをすべて収集 ---
         for anchorIdx in 0..<numAnchors {
-            // チャンネル 4 = 人物の confidence
             let conf = getValue(multiArray, batch: 0, channel: 4, anchor: anchorIdx)
-            if conf > bestConfidence {
-                bestConfidence = conf
-                bestAnchorIndex = anchorIdx
+            if conf >= personConfidenceThreshold {
+                let cx = getValue(multiArray, batch: 0, channel: 0, anchor: anchorIdx)
+                let cy = getValue(multiArray, batch: 0, channel: 1, anchor: anchorIdx)
+                let bw = getValue(multiArray, batch: 0, channel: 2, anchor: anchorIdx)
+                let bh = getValue(multiArray, batch: 0, channel: 3, anchor: anchorIdx)
+
+                let x1 = cx - bw / 2
+                let y1 = cy - bh / 2
+                let x2 = cx + bw / 2
+                let y2 = cy + bh / 2
+
+                boxes.append([x1, y1, x2, y2])
+                confidences.append(conf)
+                anchorIndices.append(anchorIdx)
             }
         }
 
-        // confidence が閾値未満 = このフレームには人がいないと判断
-        guard bestConfidence >= personConfidenceThreshold else {
-            print("ℹ️ [CoreMLPoseDecoder] 人物が検出されませんでした (frame: \(frameIndex), conf: \(String(format: "%.2f", bestConfidence)))")
-            return nil
+        guard !boxes.isEmpty else {
+            return []
         }
 
-        // --- Step B: 人物のバウンディングボックスを取得 ---
-        // YOLO の出力は cx, cy, w, h（中心座標 + 幅高さ）なので
-        // xyxy（左上・右下）形式に変換する
-        let cx = getValue(multiArray, batch: 0, channel: 0, anchor: bestAnchorIndex)
-        let cy = getValue(multiArray, batch: 0, channel: 1, anchor: bestAnchorIndex)
-        let bw = getValue(multiArray, batch: 0, channel: 2, anchor: bestAnchorIndex)
-        let bh = getValue(multiArray, batch: 0, channel: 3, anchor: bestAnchorIndex)
+        // --- Step B: 非最大値抑制 (NMS) により重複矩形を排除 ---
+        let keptIndices = performNMS(boxes: boxes, scores: confidences, threshold: 0.45)
 
-        let x1 = cx - bw / 2
-        let y1 = cy - bh / 2
-        let x2 = cx + bw / 2
-        let y2 = cy + bh / 2
-        let personBox = [x1, y1, x2, y2]
+        // --- Step C: confidence上位 maxPersons 人に制限 ---
+        let sortedByConf = keptIndices.sorted { confidences[$0] > confidences[$1] }
+        let limitedIndices = Array(sortedByConf.prefix(maxPersons))
 
-        // --- Step C: 17 キーポイントを取り出す ---
-        // チャンネル 5 から始まり、キーポイントごとに 3 チャンネル使う
-        // チャンネル index = 5 + (キーポイント番号 × 3) + {0:x, 1:y, 2:conf}
-        var keypoints: [YOLOKeypoint] = []
+        // --- Step D: 残ったアンカーごとにキーポイントをデコード ---
+        var persons: [YOLOPerson] = []
+        for (index, anchorIdx) in limitedIndices.enumerated() {
+            let originalAnchorIdx = anchorIndices[anchorIdx]
+            let box = boxes[anchorIdx]
 
-        for kpIdx in 0..<17 {
-            let baseChannel = 5 + kpIdx * 3
-            let kpX    = getValue(multiArray, batch: 0, channel: baseChannel,     anchor: bestAnchorIndex)
-            let kpY    = getValue(multiArray, batch: 0, channel: baseChannel + 1, anchor: bestAnchorIndex)
-            let kpConf = getValue(multiArray, batch: 0, channel: baseChannel + 2, anchor: bestAnchorIndex)
-            keypoints.append(YOLOKeypoint(x: kpX, y: kpY, confidence: kpConf))
+            var keypoints: [YOLOKeypoint] = []
+            for kpIdx in 0..<17 {
+                let baseChannel = 5 + kpIdx * 3
+                let kpX    = getValue(multiArray, batch: 0, channel: baseChannel,     anchor: originalAnchorIdx)
+                let kpY    = getValue(multiArray, batch: 0, channel: baseChannel + 1, anchor: originalAnchorIdx)
+                let kpConf = getValue(multiArray, batch: 0, channel: baseChannel + 2, anchor: originalAnchorIdx)
+                keypoints.append(YOLOKeypoint(x: kpX, y: kpY, confidence: kpConf))
+            }
+
+            persons.append(YOLOPerson(id: index, personBox: box, keypoints: keypoints))
         }
 
-        print("✅ [CoreMLPoseDecoder] フレーム \(frameIndex) デコード完了 (conf: \(String(format: "%.2f", bestConfidence)))")
+        if !persons.isEmpty {
+            print("✅ [CoreMLPoseDecoder] フレーム \(frameIndex) デコード完了: \(persons.count) 人検出 (上限 \(maxPersons))")
+        }
 
-        return YOLOFrame(
-            frameIndex: frameIndex,
-            personBox: personBox,
-            keypoints: keypoints,
-            ballBox: nil  // ボールは CoreMLBallDecoder で別途取得する
-        )
+        return persons
+    }
+
+    // MARK: - NMS (Non-Maximum Suppression) Helpers
+
+    private static func performNMS(
+        boxes: [[Double]],
+        scores: [Double],
+        threshold: Double
+    ) -> [Int] {
+        var indices = Array(scores.indices).sorted { scores[$0] > scores[$1] }
+        var keptIndices: [Int] = []
+
+        while !indices.isEmpty {
+            let current = indices.removeFirst()
+            keptIndices.append(current)
+
+            indices.removeAll { idx in
+                let iou = calculateIoU(box1: boxes[current], box2: boxes[idx])
+                return iou > threshold
+            }
+        }
+        return keptIndices
+    }
+
+    private static func calculateIoU(box1: [Double], box2: [Double]) -> Double {
+        let xA = max(box1[0], box2[0])
+        let yA = max(box1[1], box2[1])
+        let xB = min(box1[2], box2[2])
+        let yB = min(box1[3], box2[3])
+
+        let interArea = max(0.0, xB - xA) * max(0.0, yB - yA)
+        guard interArea > 0 else { return 0.0 }
+
+        let box1Area = (box1[2] - box1[0]) * (box1[3] - box1[1])
+        let box2Area = (box2[2] - box2[0]) * (box2[3] - box2[1])
+        let unionArea = box1Area + box2Area - interArea
+        guard unionArea > 0 else { return 0.0 }
+
+        return interArea / unionArea
     }
 
     // MARK: - Private Helpers

@@ -15,9 +15,18 @@ import Foundation
 //     ↓ AVAssetReader（フレームを1枚ずつ取り出す）
 //     ↓ LocalCoreMLPoseService（CoreML で骨格を推論）
 //     ↓ CoreMLPoseDecoder（生データ → YOLOFrame に変換）
+//     ↓ PersonTracker / BallTracker（フレームをまたいだ追跡・補間）
 //     ↓ SkeletonDrawer（フレームに骨格を描画）
 //     ↓ AVAssetWriter（描画済みフレームを動画に書き出す）
 //   出力動画（骨格描画済み）+ YOLOFrame の配列
+//
+// [改修メモ]
+// 以前はトラッキング・ボール追跡の状態とロジックが analyze() 内部の
+// ローカル変数＋ネストしたクロージャとして直接書かれており、1つの関数が
+// 300行を超えて見通しが悪くなっていた（いわゆる「スパゲッティ」状態）。
+// PersonTracker / BallTracker という独立した型に切り出し、analyze() は
+// 「フレームを読む → 推論する → 追跡する → 描画する → 書き出す」という
+// パイプラインの流れだけを見えるようにした。
 
 actor VideoAnalysisPipeline {
 
@@ -55,7 +64,7 @@ actor VideoAnalysisPipeline {
             throw PipelineError.noVideoTrack
         }
         let naturalSize = try await videoTrack.load(.naturalSize)
-        let totalFrames = try await estimateFrameCount(asset: asset)
+        let totalFrames = try await estimateFrameCount(asset: asset, videoTrack: videoTrack)
 
         // --- AVAssetReader（読み込み側）の設定 ---
         let reader = try AVAssetReader(asset: asset)
@@ -104,11 +113,16 @@ actor VideoAnalysisPipeline {
         var frameIndex = 0
         let ciContext = CIContext()
 
+        // 動画1本ごとに新しいトラッカーを使う（前の動画の状態を引き継がないように）
+        var personTracker = PersonTracker()
+        var ballTracker = BallTracker()
+
         print("🎬 [VideoAnalysisPipeline] 解析開始: \(totalFrames) フレーム")
 
         // --- フレームループ ---
         while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
             let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            let timestamp = CMTimeGetSeconds(presentationTime)
 
             // CVPixelBuffer → CIImage → CGImage に変換
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
@@ -124,36 +138,29 @@ actor VideoAnalysisPipeline {
             // CoreML で人物骨格とボールを推論（非同期で並行処理）
             async let posePrediction = poseService.predict(image: cgImage)
             async let ballPrediction = ballService.predict(image: cgImage)
-            
+
             let (poseResults, ballResults) = try await (posePrediction, ballPrediction)
 
-            // 推論結果を YOLOFrame に変換（骨格）
-            var yoloFrame = CoreMLPoseDecoder.decode(
+            // 推論結果をデコードし、トラッカーに渡して複数人の追跡を更新
+            let decodedCandidates = CoreMLPoseDecoder.decode(
                 inferenceResults: poseResults,
                 frameIndex: frameIndex
             )
+            let trackedPersons = personTracker.update(with: decodedCandidates)
 
-            // ボールの検出結果をデコードして結合
-            if let ballResult = ballResults.first, let ballMultiArray = ballResult.multiArray {
-                let ballBox = CoreMLBallDecoder.decodeFromMultiArray(ballMultiArray)
-                
-                if yoloFrame != nil {
-                    // 骨格が取れている場合は、ボールの情報を追記
-                    yoloFrame = YOLOFrame(
-                        frameIndex: frameIndex,
-                        personBox: yoloFrame!.personBox,
-                        keypoints: yoloFrame!.keypoints,
-                        ballBox: ballBox
-                    )
-                } else if let bBox = ballBox {
-                    // 骨格は取れなかったがボールだけ検出できた場合
-                    yoloFrame = YOLOFrame(
-                        frameIndex: frameIndex,
-                        personBox: [0, 0, 0, 0],
-                        keypoints: [],
-                        ballBox: bBox
-                    )
-                }
+            // ボールの検出結果をデコードし、トラッカーでスムージング・補間
+            let rawBallBox = decodeBallBox(from: ballResults.first)
+            let currentBallBox = ballTracker.update(with: rawBallBox)
+
+            // YOLOFrame を生成
+            var yoloFrame: YOLOFrame? = nil
+            if !trackedPersons.isEmpty || currentBallBox != nil {
+                yoloFrame = YOLOFrame(
+                    frameIndex: frameIndex,
+                    persons: trackedPersons,
+                    ballBox: currentBallBox,
+                    timestamp: timestamp
+                )
             }
 
             // 骨格が取れた場合は描画、取れなかった場合は元フレームそのまま
@@ -171,10 +178,7 @@ actor VideoAnalysisPipeline {
 
             // CGImage → CVPixelBuffer に変換して書き込み
             if let outputBuffer = pixelBufferFromCGImage(outputImage, size: naturalSize) {
-                // Writer が準備できるまで待つ
-                while !writerInput.isReadyForMoreMediaData {
-                    try await Task.sleep(nanoseconds: 10_000_000) // 10ms 待機
-                }
+                try await waitUntilReady(writerInput: writerInput, writer: writer)
                 adaptor.append(outputBuffer, withPresentationTime: presentationTime)
             }
 
@@ -182,7 +186,7 @@ actor VideoAnalysisPipeline {
 
             // 進捗を通知
             let progress = totalFrames > 0 ? Double(frameIndex) / Double(totalFrames) : 0
-            onProgress?(progress)
+            onProgress?(min(1.0, progress))
         }
 
         // --- 終了処理 ---
@@ -199,6 +203,42 @@ actor VideoAnalysisPipeline {
     }
 
     // MARK: - Private Helpers
+
+    /// ボール推論結果から生のボックス [x1,y1,x2,y2] を取り出す
+    /// （MLMultiArray経路とVNRecognizedObjectObservation経路の両方に対応）
+    private func decodeBallBox(from ballResult: CoreMLPoseInferenceResult?) -> [Double]? {
+        guard let ballResult else { return nil }
+
+        if let ballMultiArray = ballResult.multiArray {
+            return CoreMLBallDecoder.decodeFromMultiArray(ballMultiArray)
+        }
+
+        if ballResult.outputName == "recognizedObject", ballResult.sampleValues.count == 4 {
+            let vx = ballResult.sampleValues[0]
+            let vy = ballResult.sampleValues[1]
+            let vw = ballResult.sampleValues[2]
+            let vh = ballResult.sampleValues[3]
+
+            let x1 = vx * 640.0
+            let y1 = (1.0 - (vy + vh)) * 640.0
+            let x2 = (vx + vw) * 640.0
+            let y2 = (1.0 - vy) * 640.0
+            return [x1, y1, x2, y2]
+        }
+
+        return nil
+    }
+
+    /// Writer が次のデータを受け付けられるようになるまで待つ。
+    /// 万一 writer が失敗状態になった場合に無限ループしないよう、失敗検知も行う。
+    private func waitUntilReady(writerInput: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        while !writerInput.isReadyForMoreMediaData {
+            if writer.status == .failed {
+                throw PipelineError.writerFailed(writer.error?.localizedDescription ?? "不明なエラー")
+            }
+            try await Task.sleep(nanoseconds: 10_000_000) // 10ms 待機
+        }
+    }
 
     /// CGImage を CVPixelBuffer に変換する
     private func pixelBufferFromCGImage(_ image: CGImage, size: CGSize) -> CVPixelBuffer? {
@@ -234,11 +274,17 @@ actor VideoAnalysisPipeline {
     }
 
     /// 動画のおおよそのフレーム数を推定する
-    private func estimateFrameCount(asset: AVAsset) async throws -> Int {
+    ///
+    /// [修正] 以前は60fps固定で計算しており、30fpsの動画では進捗バーが
+    /// 実際の半分の速度でしか進まない（＝50%あたりで処理が終わってしまう）バグがあった。
+    /// トラックの実際のフレームレートを取得して使うように修正。
+    private func estimateFrameCount(asset: AVAsset, videoTrack: AVAssetTrack) async throws -> Int {
         let duration = try await asset.load(.duration)
         let durationSeconds = CMTimeGetSeconds(duration)
-        // 60fps を想定した上限で推定
-        return Int(durationSeconds * 60)
+        let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
+        // nominalFrameRate が取得できない/不正な場合の保険として30fpsにフォールバック
+        let fps = nominalFrameRate > 0 ? Double(nominalFrameRate) : 30.0
+        return max(1, Int(durationSeconds * fps))
     }
 }
 
