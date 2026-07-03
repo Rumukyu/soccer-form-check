@@ -6,8 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F920E3E32FD9B7A3005497AB /* yolo11n-pose.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = F920E3E22FD9B7A3005497AB /* yolo11n-pose.mlmodelc */; };
+		F920E3E42FD9B7A3005497AB /* yolo11n.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = F920E3E12FD9B7A3005497AB /* yolo11n.mlmodelc */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
-		F94CF8DB2F86A0A500F395DC /* MediaPipeTasksVision.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MediaPipeTasksVision.xcframework; path = Pods/MediaPipeTasksVision/frameworks/MediaPipeTasksVision.xcframework; sourceTree = "<group>"; };
+		F920E3E12FD9B7A3005497AB /* yolo11n.mlmodelc */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = yolo11n.mlmodelc; sourceTree = "<group>"; };
+		F920E3E22FD9B7A3005497AB /* yolo11n-pose.mlmodelc */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = "yolo11n-pose.mlmodelc"; sourceTree = "<group>"; };
 		F9CFBB882F742E19006CB4E8 /* Soccer Form Check.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Soccer Form Check.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -30,19 +36,12 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		F9200EA82F869718007193B9 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				F94CF8DB2F86A0A500F395DC /* MediaPipeTasksVision.xcframework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		F9CFBB7F2F742E19006CB4E8 = {
 			isa = PBXGroup;
 			children = (
+				F920E3E12FD9B7A3005497AB /* yolo11n.mlmodelc */,
+				F920E3E22FD9B7A3005497AB /* yolo11n-pose.mlmodelc */,
 				F9CFBB8A2F742E19006CB4E8 /* Soccer Form Check */,
-				F9200EA82F869718007193B9 /* Frameworks */,
 				F9CFBB892F742E19006CB4E8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -117,6 +116,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F920E3E32FD9B7A3005497AB /* yolo11n-pose.mlmodelc in Resources */,
+				F920E3E42FD9B7A3005497AB /* yolo11n.mlmodelc in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

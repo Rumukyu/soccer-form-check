@@ -1,10 +1,15 @@
 import SwiftData
 import Foundation
 
-enum SkillType: String, Codable {
+enum SkillType: String, Codable, CaseIterable {
     case pass = "パス"
     case shoot = "シュート"
     case dribble = "ドリブル"
+}
+enum ShootType: String, Codable, CaseIterable {
+    case impact = "インパクト"
+    case carve = "カーブ"
+    case normal = "普通"
 }
 
 enum ConditionType: String, Codable, CaseIterable {
@@ -21,6 +26,7 @@ class SoccerData {
     var date: Date
     var skillType: SkillType
     var conditionType: ConditionType?
+    var shootType: ShootType?
     var totalScore: Int
     var footScore: Int
     var timingScore: Int

@@ -103,6 +103,35 @@ actor YOLOAnalysisService {
     func fullVideoURL(for downloadPath: String) -> URL? {
         URL(string: "\(serverBaseURL)\(downloadPath)")
     }
+
+    /// Pythonサーバー経由でOllama（Gemma等）にフィードバック生成をリクエストする
+    func generateFeedback(totalScore: Int, skillType: String) async throws -> String {
+        let url = URL(string: "\(serverBaseURL)/feedback")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 60 // LLMの推論には時間がかかる場合がある
+
+        let body: [String: Any] = [
+            "total_score": totalScore,
+            "skill_type": skillType
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        if let httpResponse = response as? HTTPURLResponse,
+           !(200..<300).contains(httpResponse.statusCode) {
+            throw YOLOError.httpError(httpResponse.statusCode, "フィードバックの取得に失敗しました")
+        }
+
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let feedback = json["feedback"] as? String else {
+            throw YOLOError.decodeFailed("フィードバックのデコードに失敗しました")
+        }
+
+        return feedback
+    }
 }
 
 // MARK: - エラー定義
