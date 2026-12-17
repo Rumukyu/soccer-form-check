@@ -20,3 +20,7 @@ Pods/
 #media data
 uploads/
 outputs/
+
+# Python
+__pycache__/
+*.pyc
